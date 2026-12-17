@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>리뷰 한 번에</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#faf8f4">
+<style>
+:root{color-scheme:light;--bg:#faf8f4;--card:#fff;--text:#2f2f2f;--sub:#6f6b65;--line:#e4dfd6;--accent:#2f6f5e}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+main{max-width:480px;margin:0 auto;padding:16px 16px 110px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+h1{font-size:20px;margin:0}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
+input,textarea{width:100%;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+textarea{resize:vertical}
+input:focus,textarea:focus{outline:2px solid var(--accent);border-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 12px}
+button:disabled{opacity:.6;cursor:default}
+.small{font-size:13px;padding:6px 10px}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.actions{display:flex;gap:8px;margin-top:18px}
+#go{flex:1;background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;font-size:17px;padding:15px 8px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}
+.hint{font-size:13px;color:var(--sub);margin:6px 0}
+details{margin-top:28px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;color:var(--sub);font-size:14px}
+#sys{font-size:13px}
+#err{color:#a33a2a;font-size:14px;white-space:pre-wrap}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom,0px));max-width:448px;margin:0 auto;background:#2f2f2f;color:#fff;border-radius:12px;padding:12px 16px;font-size:14px;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>리뷰 한 번에</h1>
+    <button type="button" id="gear" aria-label="설정" aria-expanded="false">⚙️</button>
+  </header>
+  <div class="panel" id="settings" hidden>
+    <label for="key">Gemini API 키</label>
+    <input id="key" type="password" autocomplete="off" placeholder="Google AI Studio에서 만든 키">
+    <label for="model">모델</label>
+    <input id="model" autocomplete="off" autocapitalize="off">
+    <p class="hint">이 브라우저에만 저장되고, 리뷰를 만들 때 Google로만 전송돼요.</p>
+    <button type="button" class="small" id="delkey">키 삭제</button>
+  </div>
+
+  <label for="name">상품명 또는 링크</label>
+  <input id="name" autocomplete="off">
+
+  <label for="q1">🌿 구매 동기 &amp; 첫인상</label>
+  <textarea id="q1" rows="2" placeholder="선택한 이유, 패키지나 첫인상"></textarea>
+  <label for="q2">✨ 실사용감과 장점</label>
+  <textarea id="q2" rows="2" placeholder="제형, 맛, 향, 편리성 등 만족 포인트"></textarea>
+  <label for="q3">💡 일상 속 변화 &amp; 경험</label>
+  <textarea id="q3" rows="2" placeholder="주로 언제 쓰는지, 체감되는 변화"></textarea>
+  <label for="q4">⚠️ 아쉬운 점 &amp; 꿀팁</label>
+  <textarea id="q4" rows="2" placeholder="미세하게 아쉬운 점, 활용 팁"></textarea>
+
+  <div class="actions">
+    <button type="button" id="go">✨ 리뷰 생성 &amp; 자동 복사</button>
+    <button type="button" id="clear" class="small">비우기</button>
+  </div>
+  <p id="err" role="alert"></p>
+
+  <section class="panel" id="result" hidden>
+    <div class="row">
+      <button type="button" class="small" id="ctitle">제목만 복사</button>
+      <button type="button" class="small" id="cbody">본문 전체 복사</button>
+      <button type="button" class="small" id="again">다시 생성</button>
+    </div>
+    <label for="rtitle">제목 <span class="hint" id="count"></span></label>
+    <input id="rtitle">
+    <label for="rbody">본문</label>
+    <textarea id="rbody" rows="18"></textarea>
+  </section>
+
+  <details>
+    <summary>고정 프롬프트 수정</summary>
+    <p class="hint">고치면 자동 저장돼요. 제목과 본문을 나누려면 🌿 소제목은 남겨 주세요.</p>
+    <textarea id="sys" rows="18" aria-label="고정 프롬프트"></textarea>
+    <p><button type="button" class="small" id="reset">기본값으로 되돌리기</button></p>
+  </details>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+const SYSTEM = `역할: 쿠팡 체험단 전문 리뷰어.
+인사말, 안내 멘트, 설명 없이 복사해서 붙여넣을 최종 리뷰 텍스트만 출력해.
+
+[문체]
+- "~합니다, ~공급합니다" 같은 딱딱한 AI 말투는 절대 금지.
+- 메신저나 블로그에 쓰듯 친근하고 인간미 넘치는 어투.
+- 어미를 다양하게(~했음, ~했다.., ~했어용, ~하더라고요, 크크, ㅎㅎ 등) 적극 활용.
+- 문장 호흡은 짧고 간결하게.
+
+[사실 원칙]
+- 메모에 있는 내용만 써. 없는 경험, 효과, 사용 기간, 수치, 가족 이야기, 단점은 지어내지 마.
+- 링크는 열어볼 수 없으니 링크로 상품 정보를 추측하지 말고, 리뷰에 링크를 쓰지도 마.
+- 질병 치료나 의학적 효과처럼 과장된 표현은 쓰지 마.
+- 빈 칸은 다른 칸에 적힌 내용에서 자연스럽게 이어 쓸 수 있을 때만 짧게 쓰고, 쓸 근거가 전혀 없으면 그 문단은 통째로 빼.
+
+[출력 양식] 마크다운 기호(**, #)는 쓰지 마.
+■ 쿠팡 리뷰 제목
+(30자 이내, 임팩트 있고 직관적인 제목 1개만)
+
+🌿 구매 동기 & 첫인상
+(본문)
+
+✨ 이 제품의 장점 (취향저격 포인트 등)
+(본문)
+
+💡 실사용 경험담
+(본문)
+
+⚠️ 2% 아쉬운 점 & 꿀팁
+(본문)
+
+🎯 총평 & 이런 분들께 추천!
+- 한 줄 요약:
+- 이런 분께 추천:`;
+const MODEL = 'gemini-3.5-flash-lite';
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k){ try { return localStorage.getItem('rv2_' + k); } catch(e) { return null; } },
+  set(k,v){ try { localStorage.setItem('rv2_' + k, v); } catch(e) {} },
+  del(k){ try { localStorage.removeItem('rv2_' + k); } catch(e) {} }
+};
+const INPUTS = ['name','q1','q2','q3','q4'];
+let timer;
+
+function toast(msg){
+  $('toast').textContent = msg;
+  $('toast').classList.add('on');
+  clearTimeout(timer);
+  timer = setTimeout(() => $('toast').classList.remove('on'), 3200);
+}
+function count(){ $('count').textContent = $('rtitle').value.length + '자 / 30자'; }
+function openSettings(open){ $('settings').hidden = !open; $('gear').setAttribute('aria-expanded', open); }
+
+$('gear').onclick = () => openSettings($('settings').hidden);
+const defaults = {key:'', model:MODEL, sys:SYSTEM};
+for (const id of [...INPUTS, ...Object.keys(defaults), 'rtitle', 'rbody']) {
+  $(id).value = store.get(id) || defaults[id] || '';
+  $(id).addEventListener('input', () => store.set(id, $(id).value.trim() ? $(id).value : ''));
+}
+if ($('rbody').value) { $('result').hidden = false; count(); }
+$('rtitle').addEventListener('input', count);
+$('delkey').onclick = () => { $('key').value = ''; store.del('key'); toast('키를 삭제했어요.'); };
+$('reset').onclick = () => { for (const id of ['sys']) { $(id).value = defaults[id]; store.del(id); } toast('기본값으로 되돌렸어요.'); };
+$('clear').onclick = () => {
+  for (const id of [...INPUTS, 'rtitle', 'rbody']) { $(id).value = ''; store.del(id); }
+  $('result').hidden = true; $('err').textContent = ''; $('name').focus();
+};
+
+async function copy(text){
+  try { await navigator.clipboard.writeText(text); return true; } catch(e) {}
+  const a = document.createElement('textarea');
+  a.value = text; a.readOnly = true; a.style.cssText = 'position:fixed;top:0;opacity:0';
+  document.body.appendChild(a); a.select(); a.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch(e) {}
+  a.remove();
+  return ok;
+}
+function split(raw){
+  const text = raw.replace(/```\w*|\*\*|^#+\s*/gm, '').trim();
+  const at = text.indexOf('🌿');
+  const head = at > 0 ? text.slice(0, at) : text.split('\n').slice(0, 3).join('\n');
+  const title = head.replace(/■?\s*(쿠팡\s*)?리뷰\s*제목\s*[:：]?/, '').split('\n').map(s => s.trim()).find(Boolean) || '';
+  let body = at > 0 ? text.slice(at) : text;
+  return {title: title.replace(/^(제목\s*[:：]\s*)?["'“\[(]*|["'”\])]*$/g, ''), body: body.trim()};
+}
+async function generate(key){
+  const memo = ['구매 동기 & 첫인상','실사용감과 장점','일상 속 변화 & 경험','아쉬운 점 & 꿀팁']
+    .map((t,i) => `[${t}]\n${$('q' + (i+1)).value.trim() || '(빈 칸)'}`).join('\n\n');
+  const user = `[상품명 또는 링크] ${$('name').value.trim()}\n\n${memo}`;
+  const stop = new AbortController();
+  const t = setTimeout(() => stop.abort(), 60000);
+  let res, data;
+  try {
+    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent($('model').value.trim() || MODEL)}:generateContent`, {
+      method:'POST', signal:stop.signal,
+      headers:{'Content-Type':'application/json','x-goog-api-key':key},
+      body:JSON.stringify({system_instruction:{parts:[{text:$('sys').value.trim() || SYSTEM}]}, contents:[{role:'user', parts:[{text:user}]}]})
+    });
+    data = await res.json();
+  } catch(e) {
+    throw new Error('연결하지 못했어요. 인터넷 상태를 확인하고 다시 눌러 주세요.');
+  } finally { clearTimeout(t); }
+  if (!res.ok) {
+    const why = {400:'API 키나 모델 이름을 확인해 주세요.',403:'이 키로는 사용할 수 없어요. 키를 확인해 주세요.',404:'모델 이름을 확인해 주세요.',429:'사용 한도를 넘었어요. 잠시 뒤 다시 시도해 주세요.'}[res.status] || '잠시 뒤 다시 시도해 주세요.';
+    throw new Error(`${why}\n(${res.status}) ${data?.error?.message || ''}`);
+  }
+  const c = data.candidates?.[0];
+  const raw = (c?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
+  if (!raw || (c.finishReason && c.finishReason !== 'STOP')) throw new Error('리뷰가 끝까지 만들어지지 않았어요. 다시 눌러 주세요.');
+  const r = split(raw);
+  return r;
+}
+async function run(){
+  const key = $('key').value.trim();
+  $('err').textContent = '';
+  if (!key) { openSettings(true); $('key').focus(); scrollTo(0,0); return toast('먼저 Gemini API 키를 넣어 주세요.'); }
+  if (!$('name').value.trim()) { $('name').focus(); return toast('상품명을 적어 주세요.'); }
+  if (![1,2,3,4].some(i => $('q' + i).value.trim())) { $('q1').focus(); return toast('네 칸 중 한 칸은 적어 주세요.'); }
+  $('go').disabled = $('again').disabled = $('clear').disabled = true;
+  $('go').textContent = '리뷰 쓰는 중…';
+  const job = generate(key);
+  // 아이폰은 버튼을 누른 순간에 복사를 예약해야 자동 복사가 됩니다
+  let early = null;
+  try {
+    early = navigator.clipboard.write([new ClipboardItem({'text/plain': job.then(r => new Blob([r.body], {type:'text/plain'}))})])
+      .then(() => true, () => false);
+  } catch(e) {}
+  try {
+    const r = await job;
+    $('rtitle').value = r.title; $('rbody').value = r.body;
+    store.set('rtitle', r.title); store.set('rbody', r.body);
+    count(); $('result').hidden = false;
+    const ok = (early && await early) || await copy(r.body);
+    toast(ok ? '본문 복사 완료! 제목은 [제목만 복사]를 누르세요.' : '리뷰 완성! [본문 전체 복사]를 눌러 주세요.');
+    $('result').scrollIntoView({behavior:'smooth'});
+  } catch(e) {
+    $('err').textContent = e.message;
+  } finally {
+    $('go').disabled = $('again').disabled = $('clear').disabled = false;
+    $('go').textContent = '✨ 리뷰 생성 & 자동 복사';
+  }
+}
+$('go').onclick = run;
+$('again').onclick = run;
+for (const [btn, box, label] of [['ctitle','rtitle','제목'], ['cbody','rbody','본문']])
+  $(btn).onclick = async () => toast(await copy($(box).value) ? label + ' 복사 완료!' : '복사가 막혔어요. 길게 눌러 복사해 주세요.');
+</script>
+</body>
+</html>
