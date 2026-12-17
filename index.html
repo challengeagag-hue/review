@@ -55,15 +55,13 @@ summary{cursor:pointer;color:var(--sub);font-size:14px}
     <button type="button" class="small" id="delkey">키 삭제</button>
   </div>
 
-  <label for="name">상품명 또는 링크</label>
-  <input id="name" autocomplete="off">
+  <label for="name">상품명</label>
+  <input id="name" autocomplete="off" placeholder="예: 무선 미니 가습기">
 
   <label for="q1">🌿 구매 동기 &amp; 첫인상</label>
   <textarea id="q1" rows="2" placeholder="선택한 이유, 패키지나 첫인상"></textarea>
-  <label for="q2">✨ 실사용감과 장점</label>
-  <textarea id="q2" rows="2" placeholder="제형, 맛, 향, 편리성 등 만족 포인트"></textarea>
-  <label for="q3">💡 일상 속 변화 &amp; 경험</label>
-  <textarea id="q3" rows="2" placeholder="주로 언제 쓰는지, 체감되는 변화"></textarea>
+  <label for="q2">✨ 써보니 어땠는지 (장점 · 일상 경험)</label>
+  <textarea id="q2" rows="4" placeholder="좋았던 점, 언제 어떻게 쓰는지, 써보고 달라진 것. 예: 조용해서 밤에 아이 방에 틀어둠"></textarea>
   <label for="q4">⚠️ 아쉬운 점 &amp; 꿀팁</label>
   <textarea id="q4" rows="2" placeholder="미세하게 아쉬운 점, 활용 팁"></textarea>
 
@@ -115,34 +113,37 @@ const SYSTEM = `역할: 쿠팡 체험단 전문 리뷰어.
 [문체]
 - "~합니다, ~공급합니다" 같은 딱딱한 AI 말투는 절대 금지.
 - 메신저나 블로그에 쓰듯 친근하고 인간미 넘치는 어투.
-- 어미를 다양하게(~했음, ~했다.., ~했어용, ~하더라고요, 크크, ㅎㅎ 등) 적극 활용.
+- 어미는 ~했음, ~하더라고요, ~였어요 등을 자연스럽게 섞어. 크크, ㅎㅎ 같은 표현은 어울릴 때만 가끔 쓰고, 안 써도 돼. 같은 어미나 추임새를 반복하지 마.
 - 문장 호흡은 짧고 간결하게.
 
 [사실 원칙]
 - 메모에 있는 내용만 써. 없는 경험, 효과, 사용 기간, 수치, 가족 이야기, 단점은 지어내지 마.
-- 링크는 열어볼 수 없으니 링크로 상품 정보를 추측하지 말고, 리뷰에 링크를 쓰지도 마.
+- 상품명만 보고 성분, 기능, 스펙을 추측해서 쓰지 마.
 - 질병 치료나 의학적 효과처럼 과장된 표현은 쓰지 마.
-- 빈 칸은 다른 칸에 적힌 내용에서 자연스럽게 이어 쓸 수 있을 때만 짧게 쓰고, 쓸 근거가 전혀 없으면 그 문단은 통째로 빼.
+- 메모에 근거가 없는 문단은 소제목까지 통째로 빼. 분량을 채우려고 말을 만들지 마.
 
 [출력 양식] 마크다운 기호(**, #)는 쓰지 마.
+제목은 항상 쓰고, 아래 문단은 메모에 근거가 있는 것만 써. 괄호 안 설명은 출력하지 마.
+같은 내용을 두 문단에 반복하지 마.
+
 ■ 쿠팡 리뷰 제목
-(30자 이내, 임팩트 있고 직관적인 제목 1개만)
+(30자 이내, 직관적인 제목 1개만)
 
 🌿 구매 동기 & 첫인상
-(본문)
+(구매 이유나 첫인상이 메모에 있을 때만)
 
-✨ 이 제품의 장점 (취향저격 포인트 등)
-(본문)
+✨ 이 제품의 장점
+(좋았던 점이 메모에 있을 때만)
 
 💡 실사용 경험담
-(본문)
+(언제 어떻게 썼는지, 달라진 점이 메모에 있을 때만)
 
 ⚠️ 2% 아쉬운 점 & 꿀팁
-(본문)
+(아쉬운 점이나 팁이 메모에 있을 때만)
 
-🎯 총평 & 이런 분들께 추천!
-- 한 줄 요약:
-- 이런 분께 추천:`;
+🎯 총평
+- 한 줄 요약: (메모 내용만 요약)
+- 이런 분께 추천: (추천 대상의 근거가 메모에 있을 때만 이 줄을 쓰고, 없으면 줄째 빼)`;
 const SOCIAL = `너는 내 실사용 후기를 SNS 글로 옮겨 주는 편집자야.
 입력 메모와 쿠팡 리뷰에 있는 내용만 써. 없는 경험, 효과, 수치, 가격, 스펙, 구매 경로는 지어내지 마.
 질병 치료나 의학적 효과처럼 과장된 표현, 링크, 마크다운 기호(**, #으로 시작하는 제목)는 쓰지 마.
@@ -165,7 +166,14 @@ const store = {
   set(k,v){ try { localStorage.setItem('rv2_' + k, v); } catch(e) {} },
   del(k){ try { localStorage.removeItem('rv2_' + k); } catch(e) {} }
 };
-const INPUTS = ['name','q1','q2','q3','q4'];
+const INPUTS = ['name','q1','q2','q4'];
+// 예전 '일상 속 변화' 칸에 저장된 글은 합친 칸 뒤에 붙임
+const old = store.get('q3');
+if (old) {
+  const merged = [store.get('q2'), old].filter(Boolean).join('\n');
+  store.set('q2', merged);
+  if (store.get('q2') === merged) store.del('q3');
+}
 let timer;
 
 function toast(msg){
@@ -186,8 +194,9 @@ for (const id of [...INPUTS, ...Object.keys(defaults), 'rtitle', 'rbody']) {
 if ($('rbody').value) { $('result').hidden = false; count(); }
 $('rtitle').addEventListener('input', count);
 $('delkey').onclick = () => { $('key').value = ''; store.del('key'); toast('키를 삭제했어요.'); };
-$('reset').onclick = () => { for (const id of ['sys']) { $(id).value = defaults[id]; store.del(id); } toast('기본값으로 되돌렸어요.'); };
+$('reset').onclick = () => { if (!confirm('고정 프롬프트를 기본값으로 되돌릴까요? 직접 고친 내용은 사라져요.')) return; for (const id of ['sys']) { $(id).value = defaults[id]; store.del(id); } toast('기본값으로 되돌렸어요.'); };
 $('clear').onclick = () => {
+  if (!confirm('입력한 내용과 생성된 결과를 모두 지울까요?')) return;
   for (const id of [...INPUTS, 'rtitle', 'rbody']) { $(id).value = ''; store.del(id); }
   $('result').hidden = true; $('err').textContent = ''; dropExtras(); $('name').focus();
 };
@@ -204,11 +213,14 @@ async function copy(text){
 }
 function split(raw){
   const text = raw.replace(/```\w*|\*\*|^#+\s*/gm, '').trim();
-  const at = text.indexOf('🌿');
-  const head = at > 0 ? text.slice(0, at) : text.split('\n').slice(0, 3).join('\n');
-  const title = head.replace(/■?\s*(쿠팡\s*)?리뷰\s*제목\s*[:：]?/, '').split('\n').map(s => s.trim()).find(Boolean) || '';
-  let body = at > 0 ? text.slice(at) : text;
-  return {title: title.replace(/^(제목\s*[:：]\s*)?["'“\[(]*|["'”\])]*$/g, ''), body: body.trim()};
+  const lines = text.split('\n');
+  const header = /^■?\s*(쿠팡\s*)?리뷰\s*제목\s*[:：]?/;
+  while (lines.length && !lines[0].replace(header, '').trim()) lines.shift();
+  let title = (lines[0] || '').trim().replace(header, '').trim();
+  if (/^(🌿|✨|💡|⚠|🎯)/u.test(title)) title = '';
+  else lines.shift();
+  title = title.replace(/^(제목\s*[:：]\s*)?["'“\[(]*|["'”\])]*$/g, '');
+  return {title, body: lines.join('\n').trim()};
 }
 async function ask(system, user, extra = {}){
   const key = $('key').value.trim();
@@ -235,9 +247,9 @@ async function ask(system, user, extra = {}){
   return raw;
 }
 async function generate(){
-  const memo = ['구매 동기 & 첫인상','실사용감과 장점','일상 속 변화 & 경험','아쉬운 점 & 꿀팁']
-    .map((t,i) => `[${t}]\n${$('q' + (i+1)).value.trim() || '(빈 칸)'}`).join('\n\n');
-  const user = `[상품명 또는 링크] ${$('name').value.trim()}\n\n${memo}`;
+  const memo = [['q1','구매 동기 & 첫인상'],['q2','써보니 어땠는지 (장점, 일상 경험)'],['q4','아쉬운 점 & 꿀팁']]
+    .filter(([id]) => $(id).value.trim()).map(([id,t]) => `[${t}]\n${$(id).value.trim()}`).join('\n\n');
+  const user = `[상품명] ${$('name').value.trim()}\n\n${memo}`;
   const r = split(await ask($('sys').value.trim() || SYSTEM, user));
   return r;
 }
@@ -246,7 +258,7 @@ async function run(){
   $('err').textContent = '';
   if (!key) { openSettings(true); $('key').focus(); scrollTo(0,0); return toast('먼저 Gemini API 키를 넣어 주세요.'); }
   if (!$('name').value.trim()) { $('name').focus(); return toast('상품명을 적어 주세요.'); }
-  if (![1,2,3,4].some(i => $('q' + i).value.trim())) { $('q1').focus(); return toast('네 칸 중 한 칸은 적어 주세요.'); }
+  if (!['q1','q2','q4'].some(id => $(id).value.trim())) { $('q1').focus(); return toast('세 칸 중 한 칸은 적어 주세요.'); }
   $('go').disabled = $('again').disabled = $('clear').disabled = $('more').disabled = true;
   $('go').textContent = '리뷰 쓰는 중…';
   const job = generate();
